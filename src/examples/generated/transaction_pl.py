@@ -4,6 +4,7 @@ import polars as pl
 
 from examples.generated.revenue_by_region_pl import RevenueByRegionPl
 from examples.source.models import Transaction
+from tyframe.tagging import TyframeTag
 from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame
 
 
@@ -25,6 +26,10 @@ class TransactionPl(TypedPolarsDataFrame[Transaction]):
     @property
     def region_col(self) -> pl.Series:
         return self._df[self.region]
+
+    @classmethod
+    def columns_with_tag(cls, tag: TyframeTag) -> list[str]:
+        return cls.model.columns_with_tag(tag)
 
     #### CODE-GEN END
 

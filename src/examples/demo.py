@@ -16,6 +16,8 @@ import polars as pl
 
 from examples.generated import CustomerPl, CustomerSpendSummaryPl, RefundPl, TransactionPl
 from examples.source.models import Customer, Refund, Transaction
+from tyframe.validation.config import TyframeRowValidation
+from tyframe.validation.exceptions import DuplicatePrimaryKeyError
 from tyframe.validation.polars import PolarsValidator
 
 VALIDATOR = PolarsValidator()
@@ -101,6 +103,19 @@ def vip_customers(
     return qualified.select_to(CustomerPl)
 
 
+def pk_uniqueness_demo() -> None:
+    """PK uniqueness is enforced on construction; duplicates raise DuplicatePrimaryKeyError."""
+    print(f'Customer primary key columns: {Customer.primary_keys}')  # noqa: T201
+    duplicate = pl.DataFrame({'id': [1, 1], 'name': ['Ada', 'Ada'], 'last_name': ['Lovelace', 'Lovelace']})
+    try:
+        CustomerPl(duplicate, VALIDATOR)
+    except DuplicatePrimaryKeyError as err:
+        print(f'Rejected dataframe with duplicate pk: {err}')  # noqa: T201
+    lenient = PolarsValidator(row_config=TyframeRowValidation(validate_pk_uniqueness=False))
+    accepted = CustomerPl(duplicate, lenient)
+    print(f'With validate_pk_uniqueness=False the same dataframe is accepted: {accepted.count()} rows')  # noqa: T201
+
+
 def main() -> None:
     customers = load_customers()
     transactions = load_transactions().union(
@@ -125,6 +140,8 @@ def main() -> None:
     for customer in vips.collect():
         print(f'  {customer.name} {customer.last_name}')  # noqa: T201
     print(f'Largest transaction: {transactions.big_transactions(min_amount=50.0).first()}')  # noqa: T201
+
+    pk_uniqueness_demo()
 
 
 if __name__ == '__main__':

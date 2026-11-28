@@ -1,6 +1,7 @@
 import polars as pl
 
 from examples.source.reports import CustomerSpendSummary
+from tyframe.tagging import TyframeTag
 from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame
 
 
@@ -27,6 +28,10 @@ class CustomerSpendSummaryPl(TypedPolarsDataFrame[CustomerSpendSummary]):
     @property
     def net_spend_col(self) -> pl.Series:
         return self._df[self.net_spend]
+
+    @classmethod
+    def columns_with_tag(cls, tag: TyframeTag) -> list[str]:
+        return cls.model.columns_with_tag(tag)
 
 
 #### CODE-GEN END
