@@ -1,9 +1,10 @@
-from typing import override
+from typing import Any, override
 
 from tyframe.code_gen.based_typed_df_generator import (
     BasedTypedDfGenerator,
     TypedDfGeneratorConfig,
 )
+from tyframe.typed_df.base_typed_df import BaseTypedDf
 from tyframe.typed_df.pandas import TypedPandasDataFrame
 
 
@@ -22,12 +23,8 @@ class PandasTypedDfGenerator(BasedTypedDfGenerator):
         return 'import pandas as pd'
 
     @override
-    def typed_df_base_class_import(self) -> str:
-        return f'from {TypedPandasDataFrame.__module__} import {TypedPandasDataFrame.__name__}'
-
-    @override
-    def typed_df_name(self) -> str:
-        return TypedPandasDataFrame.__name__
+    def default_base_class(self) -> type[BaseTypedDf[Any, Any]]:  # pyright:ignore[reportExplicitAny]
+        return TypedPandasDataFrame
 
     @override
     def col_return_type(self) -> str:

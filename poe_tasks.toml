@@ -36,7 +36,7 @@ sequence = [
 
 [tool.poe.tasks.generate-example-wrappers]
 sequence = [
-    { cmd = "tyframe generate-typed-wrapper --input-path src/examples/source --output-path src/examples/generated --df-type polars --class-suffix Pl" },
+    { cmd = "tyframe generate-typed-wrapper --input-path src/examples/source --output-path src/examples/generated --df-type polars --class-suffix Pl --config-path src/examples/config_custom_base.yaml" },
     { cmd = "poe format"},
 ]
 

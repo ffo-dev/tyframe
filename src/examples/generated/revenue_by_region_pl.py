@@ -1,12 +1,12 @@
 import polars as pl
 
+from examples.custom.csv_polars_base import CsvPolarsDataFrame
 from examples.source.reports import RevenueByRegion
 from tyframe.tagging import TyframeTag
-from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame
 
 
 #### CODE-GEN START
-class RevenueByRegionPl(TypedPolarsDataFrame[RevenueByRegion]):
+class RevenueByRegionPl(CsvPolarsDataFrame[RevenueByRegion]):
     model: type[RevenueByRegion] = RevenueByRegion
     region: str = 'region'
     revenue: str = 'revenue'

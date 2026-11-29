@@ -1,9 +1,10 @@
-from typing import override
+from typing import Any, override
 
 from tyframe.code_gen.based_typed_df_generator import (
     BasedTypedDfGenerator,
     TypedDfGeneratorConfig,
 )
+from tyframe.typed_df.base_typed_df import BaseTypedDf
 from tyframe.typed_df.polars import TypedLazyPolarsDataFrame, TypedPolarsDataFrame
 
 
@@ -22,12 +23,8 @@ class PolarsTypedDfGenerator(BasedTypedDfGenerator):
         return 'import polars as pl'
 
     @override
-    def typed_df_base_class_import(self) -> str:
-        return f'from {TypedPolarsDataFrame.__module__} import {TypedPolarsDataFrame.__name__}'
-
-    @override
-    def typed_df_name(self) -> str:
-        return TypedPolarsDataFrame.__name__
+    def default_base_class(self) -> type[BaseTypedDf[Any, Any]]:  # pyright:ignore[reportExplicitAny]
+        return TypedPolarsDataFrame
 
     @override
     def col_return_type(self) -> str:
@@ -49,12 +46,8 @@ class LazyPolarsTypedDfGenerator(BasedTypedDfGenerator):
         return 'import polars as pl'
 
     @override
-    def typed_df_base_class_import(self) -> str:
-        return f'from {TypedLazyPolarsDataFrame.__module__} import {TypedLazyPolarsDataFrame.__name__}'
-
-    @override
-    def typed_df_name(self) -> str:
-        return TypedLazyPolarsDataFrame.__name__
+    def default_base_class(self) -> type[BaseTypedDf[Any, Any]]:  # pyright:ignore[reportExplicitAny]
+        return TypedLazyPolarsDataFrame
 
     @override
     def col_return_type(self) -> str:

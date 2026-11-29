@@ -2,11 +2,15 @@ from pathlib import Path
 from typing import Self
 
 import yaml
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, ConfigDict, computed_field
 
 
 class BaseCodeGeneratorConfig(BaseModel):
     """Base configuration for code generators."""
+
+    # Reject unknown keys so a typo (e.g. `typed_df_base_clas`) fails loudly
+    # instead of being silently ignored.
+    model_config = ConfigDict(extra='forbid')
 
     indentation_size: int = 4
 

@@ -2,14 +2,14 @@ from typing import Self
 
 import polars as pl
 
+from examples.custom.csv_polars_base import CsvPolarsDataFrame
 from examples.generated.revenue_by_region_pl import RevenueByRegionPl
 from examples.source.models import Transaction
 from tyframe.tagging import TyframeTag
-from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame
 
 
 #### CODE-GEN START
-class TransactionPl(TypedPolarsDataFrame[Transaction]):
+class TransactionPl(CsvPolarsDataFrame[Transaction]):
     model: type[Transaction] = Transaction
     customer_id: str = 'customer_id'
     amount: str = 'amount'

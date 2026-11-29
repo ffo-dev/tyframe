@@ -10,7 +10,14 @@ they are preserved when the wrappers are regenerated.
 Run from the repo root:
 
     uv run python -m examples.demo
+
+To give every generated wrapper your own methods (e.g. a ``read_csv`` loader),
+subclass the typed-df base class in your own module and point the generator at it
+via ``typed_df_base_class`` in the config — see ``examples/custom/csv_polars_base.py``
+and ``examples/config_custom_base.yaml``.
 """
+
+from pathlib import Path
 
 import polars as pl
 
@@ -59,6 +66,12 @@ def load_refunds() -> RefundPl:
 def transactions_from_raw_df(raw: pl.DataFrame) -> TransactionPl:
     """Validate an existing polars dataframe against the model schema."""
     return TransactionPl(raw, VALIDATOR)
+
+
+def transactions_from_csv() -> TransactionPl:
+    """Load transactions from a CSV; read_csv comes from the custom base class the wrappers inherit."""
+    csv_path = Path(__file__).parent / 'data' / 'transactions.csv'
+    return TransactionPl.read_csv(csv_path, VALIDATOR)
 
 
 def net_spend_per_customer(
@@ -125,6 +138,11 @@ def main() -> None:
 
     print('Transactions over 50, biggest first:')  # noqa: T201
     print(transactions.big_transactions(min_amount=50.0).df)  # noqa: T201
+
+    from_csv = transactions_from_csv()
+    print(f'CSV via TransactionPl.read_csv -> {from_csv.count()} rows')  # noqa: T201
+    print(from_csv.df)  # noqa: T201
+    print(f'Chained wrapper ops keep the type: {type(from_csv.big_transactions(min_amount=50.0)).__name__}')  # noqa: T201
 
     revenue = transactions.revenue_by_region()
     print('Revenue by region:')  # noqa: T201

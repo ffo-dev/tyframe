@@ -24,6 +24,8 @@ theme:
 
 nav:
   - Home: index.md
+  - Guides:
+      - Custom base class: guides/custom-base-class.md
   - API Reference:
       - BaseDfModel: api/base_df_model.md
       - Tagging & column config: api/tagging.md

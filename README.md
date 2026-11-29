@@ -83,8 +83,7 @@ class TransactionPl(TypedPolarsDataFrame[Transaction]):
     def columns_with_tag(cls, tag: TyframeTag) -> list[str]:
         return cls.model.columns_with_tag(tag)
 
-
-#### CODE-GEN END
+    #### CODE-GEN END
 
     def big_transactions(self, min_amount: float) -> Self:
         """Filter and sort; wrapper operations return the same typed wrapper, so calls chain."""
@@ -144,6 +143,66 @@ typed = TransactionPl(df, PolarsValidator())  # validates columns/dtypes against
 typed.amount_col  # pl.Series — typed access to the amount column
 typed.filter(pl.col(typed.amount) > 100)  # still a TransactionPl, calls chain
 ```
+
+## Custom base class: add your own methods to every generated wrapper
+
+Subclass the built-in base (e.g. `TypedPolarsDataFrame`) — keep it generic over the model type, exactly like the built-in bases — and add your own methods, e.g. a `read_csv` loader. Then point the generator at it with `typed_df_base_class` in the config file, and every generated wrapper inherits from your class:
+
+`my_pkg/csv_base.py`:
+
+```python
+from pathlib import Path
+from typing import Any, Self
+
+import polars as pl
+
+from tyframe.base_df_model import BaseDfModel
+from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame
+from tyframe.validation.polars import PolarsValidator
+
+
+class CsvPolarsDataFrame[ModelType: BaseDfModel](TypedPolarsDataFrame[ModelType]):
+    """Base for generated wrappers that can also load themselves from a CSV file."""
+
+    @classmethod
+    def read_csv(
+        cls,
+        path: str | Path,
+        validator: PolarsValidator | None = None,
+        **kwargs: Any,  # forwarded to pl.read_csv
+    ) -> Self:
+        """Load a CSV file and return it as a validated typed dataframe."""
+        return cls(pl.read_csv(path, **kwargs), validator or PolarsValidator())
+```
+
+`tyframe_config.yaml`:
+
+```yaml
+col_property_suffix: '_col'
+indentation_size: 4
+typed_df_base_class: my_pkg.csv_base.CsvPolarsDataFrame
+```
+
+The generated wrapper now inherits your base instead of the built-in one:
+
+```python
+from my_pkg.csv_base import CsvPolarsDataFrame
+
+
+#### CODE-GEN START
+class TransactionPl(CsvPolarsDataFrame[Transaction]): ...
+
+
+#### CODE-GEN END
+```
+
+```python
+transactions = TransactionPl.read_csv('transactions.csv')  # validated TransactionPl
+transactions.amount_col  # pl.Series
+transactions.filter(pl.col(transactions.amount) > 100)  # still a TransactionPl, with all your custom methods
+```
+
+`typed_df_base_class` must be a dotted path (`module.ClassName`), and the class must stay subscriptable (generic over the model type), like the built-in bases — otherwise the generated `YourModelPl(YourBase[Model])` would not type-check. The same works for `TypedPandasDataFrame` / `TypedLazyPolarsDataFrame`. The generator validates at startup that the configured class is importable and actually a subclass of the built-in base for the chosen `--df-type` — e.g. `--df-type pandas` with a polars base fails immediately with a clear error instead of generating broken code. Regenerating into an existing output directory updates the base-class import in the file headers automatically. A runnable version lives in `src/examples` (`custom/csv_polars_base.py` + `config_custom_base.yaml`; `poe generate-example-wrappers` regenerates the example wrappers with it, and `uv run python -m examples.demo` shows `TransactionPl.read_csv` in action). For the full guide including pitfalls (df-type mismatch, genericity, `__init__` compatibility, config typos), see the [Custom base class guide](https://ffo-dev.github.io/tyframe/guides/custom-base-class/).
 
 ## Validation
 
@@ -211,7 +270,9 @@ from tyframe.validation.exceptions import DuplicatePrimaryKeyError
 from tyframe.validation.polars import PolarsValidator
 
 df = pl.DataFrame({'id': [1, 1, 2], 'name': ['Ada', 'Grace', 'Alan']})
-CustomerPl(df, PolarsValidator())  # raises DuplicatePrimaryKeyError: Duplicate values found in primary key column(s): ['id']
+CustomerPl(
+    df, PolarsValidator()
+)  # raises DuplicatePrimaryKeyError: Duplicate values found in primary key column(s): ['id']
 ```
 
 Disable the check with the row-level config:
