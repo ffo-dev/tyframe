@@ -1,0 +1,62 @@
+# Manual version bump: bumps the semver in pyproject.toml/uv.lock and opens a PR.
+# After the PR is merged, run the "Release" workflow to tag and publish to PyPI.
+# Note: if this repo restricts the GITHUB_TOKEN from creating PRs, use a PAT
+# (e.g. secrets.RELEASE_PAT) as the checkout token and GH_TOKEN instead.
+
+name: Bump version
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Semver component to bump"
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write # push the bump branch
+  pull-requests: write # open the PR
+
+concurrency:
+  group: bump-version
+  cancel-in-progress: false
+
+jobs:
+  bump-version:
+    name: bump (${{ inputs.bump }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Bump version
+        id: bump
+        run: |
+          uv version --bump "${{ inputs.bump }}" --no-sync
+          echo "new_version=$(uv version --short)" >> "$GITHUB_OUTPUT"
+
+      - name: Create pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.new_version }}
+        run: |
+          set -euo pipefail
+          branch="chore/bump-v${VERSION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add pyproject.toml uv.lock
+          git commit -m "chore(release): v${VERSION}"
+          git push --set-upstream origin "$branch"
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore(release): v${VERSION}" \
+            --body "Bump version to ${VERSION}."
