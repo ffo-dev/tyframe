@@ -1,67 +1,56 @@
 """Tests for the user-configured `typed_df_base_class` (custom base class for generated wrappers)."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
 from tests.test_code_gen.test_based_typed_df_generator.input_class.example_models import OneColModel
+from tyframe.base_df_model.base_df_model import BaseDfModel
 from tyframe.code_gen.based_typed_df_generator import BasedTypedDfGenerator, TypedDfGeneratorConfig
 from tyframe.code_gen.pandas import PandasTypedDfGenerator
 from tyframe.code_gen.polars import LazyPolarsTypedDfGenerator, PolarsTypedDfGenerator
-
-CUSTOM_BASE = 'my_pkg.base.CsvPolarsDataFrame'
-
-GENERATORS = [
-    (PolarsTypedDfGenerator, 'Pl'),
-    (LazyPolarsTypedDfGenerator, 'Lpl'),
-    (PandasTypedDfGenerator, 'Pd'),
-]
+from tyframe.typed_df.polars import TypedPolarsDataFrame
 
 
-@pytest.mark.parametrize(('generator_type', 'suffix'), GENERATORS)
-def test_class_definition_uses_custom_base_class(
-    generator_type: type[BasedTypedDfGenerator],
-    suffix: str,
-) -> None:
+class CustomPlBase[ModelType: BaseDfModel[Any]](TypedPolarsDataFrame[ModelType]):  # pyright:ignore[reportExplicitAny]
+    """A custom polars base class used to test typed_df_base_class generation and validation."""
+
+
+# Dotted path to CustomPlBase; must be importable because the generator validates it at startup.
+CUSTOM_BASE = f'{__name__}.CustomPlBase'
+CUSTOM_BASE_NAME = 'CustomPlBase'
+CUSTOM_BASE_IMPORT = f'from {__name__} import {CUSTOM_BASE_NAME}'
+
+
+def test_class_definition_uses_custom_base_class() -> None:
     """The generated class inherits from the configured base, still parameterized with the model."""
-    generator = generator_type(config=TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE))
+    generator = PolarsTypedDfGenerator(config=TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE))
 
-    assert (
-        generator.generate_class_definition(OneColModel)
-        == f'class OneColModel{suffix}(CsvPolarsDataFrame[OneColModel]):'
-    )
+    assert generator.generate_class_definition(OneColModel) == f'class OneColModelPl({CUSTOM_BASE_NAME}[OneColModel]):'
 
 
-@pytest.mark.parametrize(('generator_type', 'suffix'), GENERATORS)
-def test_base_class_import_uses_custom_base_class(
-    generator_type: type[BasedTypedDfGenerator],
-    suffix: str,  # noqa: ARG001
-) -> None:
+def test_base_class_import_uses_custom_base_class() -> None:
     """The generated file imports the configured base instead of the built-in one."""
-    generator = generator_type(config=TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE))
+    generator = PolarsTypedDfGenerator(config=TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE))
 
-    assert generator.typed_df_base_class_import() == 'from my_pkg.base import CsvPolarsDataFrame'
+    assert generator.typed_df_base_class_import() == CUSTOM_BASE_IMPORT
     imports = generator.generate_imports(OneColModel)
-    assert 'from my_pkg.base import CsvPolarsDataFrame' in imports
+    assert CUSTOM_BASE_IMPORT in imports
     assert not any('tyframe.typed_df' in line for line in imports)
 
 
-@pytest.mark.parametrize(('generator_type', 'suffix'), GENERATORS)
-def test_full_class_output_uses_custom_base_class(
-    generator_type: type[BasedTypedDfGenerator],
-    suffix: str,
-) -> None:
-    """The whole generated file references the custom base and never the built-in one."""
-    generator = generator_type(config=TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE))
+def test_full_class_output_uses_custom_base_class() -> None:
+    """The whole generated file references the custom base and never a built-in one."""
+    generator = PolarsTypedDfGenerator(config=TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE))
 
     output = generator.generate_typed_df_class(OneColModel)
 
-    assert 'from my_pkg.base import CsvPolarsDataFrame' in output
-    assert f'class OneColModel{suffix}(CsvPolarsDataFrame[OneColModel]):' in output
-    assert 'TypedPolarsDataFrame' not in output
-    assert 'TypedPandasDataFrame' not in output
-    assert 'TypedLazyPolarsDataFrame' not in output
+    assert CUSTOM_BASE_IMPORT in output
+    assert f'class OneColModelPl({CUSTOM_BASE_NAME}[OneColModel]):' in output
+    for builtin in ('TypedPolarsDataFrame', 'TypedPandasDataFrame', 'TypedLazyPolarsDataFrame'):
+        assert builtin not in output
 
 
 @pytest.mark.parametrize(
@@ -87,7 +76,7 @@ def test_default_base_class_unchanged_without_config(
 def test_typed_df_base_class_must_be_dotted_path() -> None:
     """A bare class name is rejected; a dotted path is required so the import can be generated."""
     with pytest.raises(ValidationError):
-        TypedDfGeneratorConfig(typed_df_base_class='CsvPolarsDataFrame')
+        TypedDfGeneratorConfig(typed_df_base_class='CustomPlBase')
 
     assert TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE).typed_df_base_class == CUSTOM_BASE
     assert TypedDfGeneratorConfig().typed_df_base_class is None
@@ -106,8 +95,8 @@ def test_regeneration_updates_base_class_import(tmp_path: Path) -> None:
         input_file, output_path
     )
     content = generated_file.read_text()
-    assert 'from my_pkg.base import CsvPolarsDataFrame' in content
-    assert 'class OneColModelPl(CsvPolarsDataFrame[OneColModel]):' in content
+    assert CUSTOM_BASE_IMPORT in content
+    assert f'class OneColModelPl({CUSTOM_BASE_NAME}[OneColModel]):' in content
     assert 'TypedPolarsDataFrame' not in content
 
 
@@ -125,4 +114,37 @@ def test_regeneration_back_to_default_base_class(tmp_path: Path) -> None:
     content = generated_file.read_text()
     assert 'from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame' in content
     assert 'class OneColModelPl(TypedPolarsDataFrame[OneColModel]):' in content
-    assert 'CsvPolarsDataFrame' not in content
+    assert CUSTOM_BASE_NAME not in content
+
+
+def test_custom_base_class_matching_df_type_is_accepted() -> None:
+    """A subclass of the built-in base for this df-type passes validation."""
+    generator = PolarsTypedDfGenerator(config=TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE))
+
+    assert generator.typed_df_name() == CUSTOM_BASE_NAME
+    assert generator.typed_df_base_class_import() == CUSTOM_BASE_IMPORT
+
+
+def test_builtin_base_class_as_custom_base_is_accepted() -> None:
+    """Pointing typed_df_base_class at the built-in base itself is a no-op but valid."""
+    generator = PolarsTypedDfGenerator(
+        config=TypedDfGeneratorConfig(typed_df_base_class='tyframe.typed_df.polars.typed_polars.TypedPolarsDataFrame')
+    )
+
+    assert generator.typed_df_name() == 'TypedPolarsDataFrame'
+
+
+@pytest.mark.parametrize(
+    'generator_type',
+    [PandasTypedDfGenerator, LazyPolarsTypedDfGenerator],
+)
+def test_custom_base_class_mismatching_df_type_is_rejected(generator_type: type[BasedTypedDfGenerator]) -> None:
+    """A polars base with --df-type pandas/lazy_polars fails fast instead of generating broken code."""
+    with pytest.raises(TypeError, match='must be a subclass of'):
+        generator_type(config=TypedDfGeneratorConfig(typed_df_base_class=CUSTOM_BASE))
+
+
+def test_custom_base_class_unimportable_is_rejected() -> None:
+    """A dotted path that cannot be imported fails with a clear error."""
+    with pytest.raises(ValueError, match='Cannot import typed_df_base_class'):
+        PolarsTypedDfGenerator(config=TypedDfGeneratorConfig(typed_df_base_class='no.such.module.Base'))
