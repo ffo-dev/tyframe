@@ -148,3 +148,12 @@ def test_custom_base_class_unimportable_is_rejected() -> None:
     """A dotted path that cannot be imported fails with a clear error."""
     with pytest.raises(ValueError, match='Cannot import typed_df_base_class'):
         PolarsTypedDfGenerator(config=TypedDfGeneratorConfig(typed_df_base_class='no.such.module.Base'))
+
+
+def test_config_rejects_unknown_keys(tmp_path: Path) -> None:
+    """Unknown config keys are rejected so a typo does not silently fall back to the default base."""
+    config_file = tmp_path / 'config.yml'
+    config_file.write_text("typed_df_base_clas: 'my_pkg.base.MyBase'\n")
+
+    with pytest.raises(ValidationError, match='typed_df_base_clas'):
+        TypedDfGeneratorConfig.from_file(config_file)
