@@ -1,0 +1,65 @@
+# Manual release: bump the semver in pyproject.toml/uv.lock, tag the release, publish to PyPI.
+# One-time setup: add your PyPI API token as a repository secret named PYPI_API_TOKEN
+# (Settings -> Secrets and variables -> Actions -> New repository secret).
+# Alternative: configure a PyPI Trusted Publisher for this repo/workflow, add
+# `id-token: write` to the permissions below, and run `uv publish --trusted-publishing always`.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Semver component to bump"
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write # push the version-bump commit and the release tag
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release (${{ inputs.bump }})
+    runs-on: ubuntu-latest
+    # Optional: create a "pypi" environment to require manual approval before publishing.
+    environment: pypi
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Bump version
+        id: bump
+        run: |
+          uv version --bump "${{ inputs.bump }}" --no-sync
+          echo "new_version=$(uv version --short)" >> "$GITHUB_OUTPUT"
+
+      # If the target branch is protected, allow the github-actions bot to push
+      # (Settings -> Actions -> General -> Workflow permissions) or use a PAT.
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pyproject.toml uv.lock
+          git commit -m "chore(release): v${{ steps.bump.outputs.new_version }}"
+          git tag "v${{ steps.bump.outputs.new_version }}"
+          git push origin HEAD
+          git push origin "v${{ steps.bump.outputs.new_version }}"
+
+      - name: Build distributions
+        run: uv build
+
+      - name: Publish to PyPI
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+        run: uv publish
