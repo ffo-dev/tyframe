@@ -26,6 +26,7 @@ nav:
   - Home: index.md
   - API Reference:
       - BaseDfModel: api/base_df_model.md
+      - Tagging & column config: api/tagging.md
       - Typed DataFrames: api/typed_df.md
       - Validation: api/validation.md
       - Code generation: api/code_gen.md

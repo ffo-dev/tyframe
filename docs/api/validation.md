@@ -20,4 +20,8 @@
 
 ::: tyframe.validation.exceptions.column_exceptions
 
+::: tyframe.validation.exceptions.row_exceptions
+
+::: tyframe.validation.exceptions.base_validation_exception
+
 ::: tyframe.validation.exceptions.argument_exception

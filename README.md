@@ -53,6 +53,10 @@ tyframe generate-typed-wrapper --input-path src/models --output-path src/generat
 Output — a typed wrapper with the model bound as its signature:
 
 ```python
+import polars as pl
+
+from models import Transaction
+from tyframe.tagging import TyframeTag
 from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame
 
 
@@ -75,7 +79,12 @@ class TransactionPl(TypedPolarsDataFrame[Transaction]):
     def region_col(self) -> pl.Series:
         return self._df[self.region]
 
-    #### CODE-GEN END
+    @classmethod
+    def columns_with_tag(cls, tag: TyframeTag) -> list[str]:
+        return cls.model.columns_with_tag(tag)
+
+
+#### CODE-GEN END
 
     def big_transactions(self, min_amount: float) -> Self:
         """Filter and sort; wrapper operations return the same typed wrapper, so calls chain."""
@@ -138,37 +147,111 @@ typed.filter(pl.col(typed.amount) > 100)  # still a TransactionPl, calls chain
 
 ## Validation
 
-Wrappers validate a raw dataframe against the model when constructed. Tune the behavior with `TyframeValidationConfig` — all flags default to `False`:
+Wrappers validate a raw dataframe against the model when constructed. Validation is split into column-level and row-level checks, each tuned with its own config passed as `column_config=` / `row_config=` to the validator. All column flags default to `False`; the row flag `validate_pk_uniqueness` defaults to `True` (see [Primary keys](#primary-keys)):
 
 ```python
 import polars as pl
 
-from tyframe.validation.config import TyframeValidationConfig
+from tyframe.validation.config import TyframeColumnValidation
 from tyframe.validation.polars import PolarsValidator
 
 # default: strict — extra or missing columns raise ExtraColumnsError / MissingColumnsError
 strict = PolarsValidator()
 
 # lenient: columns the model does not declare are dropped instead of raising
-drop_extra = PolarsValidator(config=TyframeValidationConfig(drop_extra_columns=True))
+drop_extra = PolarsValidator(column_config=TyframeColumnValidation(drop_extra_columns=True))
 
 # fill columns that have a model default (e.g. `region: str = 'EU'`);
 # missing columns without a default still raise MissingColumnsWithoutDefaultError
-fill_defaults = PolarsValidator(config=TyframeValidationConfig(fill_with_default=True))
+fill_defaults = PolarsValidator(column_config=TyframeColumnValidation(fill_with_default=True))
 
 # also check column dtypes against the model field types (raises DtypeMismatchError)
-check_dtypes = PolarsValidator(config=TyframeValidationConfig(validate_dtypes=True))
+check_dtypes = PolarsValidator(column_config=TyframeColumnValidation(validate_dtypes=True))
 
 df = pl.DataFrame({'customer_id': [1], 'amount': [120.0], 'region': ['EU'], 'note': ['x']})
 TransactionPl(df, drop_extra)  # 'note' column is dropped
 TransactionPl(df, strict)  # raises ExtraColumnsError
 ```
 
-Flags can be combined, e.g. `TyframeValidationConfig(drop_extra_columns=True, validate_dtypes=True)`. `PandasValidator` and `LazyPolarsValidator` accept the same config.
+Flags can be combined with `|` (or `&`), e.g. `TyframeColumnValidation(drop_extra_columns=True) | TyframeColumnValidation(validate_dtypes=True)`. `PandasValidator` and `LazyPolarsValidator` accept the same configs.
 
-### Performance
+## Primary keys
 
-Validation is lightweight: the cost scales with the **number of columns, not the number of rows**. 
+Mark a column as primary key with `TyframeColumnConfig(pk=True)` — annotate as many columns as needed for a composite key. The annotated columns are collected on the model as `primary_keys`:
+
+```python
+from typing import Annotated
+
+from tyframe.base_df_model import BaseDfModel
+from tyframe.tagging import TyframeColumnConfig
+
+
+class Customer(BaseDfModel):
+    id: Annotated[int, TyframeColumnConfig(pk=True)]
+    name: str
+
+
+class OrderLine(BaseDfModel):
+    order_id: Annotated[int, TyframeColumnConfig(pk=True)]
+    line_no: Annotated[int, TyframeColumnConfig(pk=True)]
+    qty: int
+
+
+Customer.primary_keys  # ['id']
+OrderLine.primary_keys  # ['order_id', 'line_no']
+```
+
+By default, every wrapper construction checks that the primary-key columns hold unique value combinations and raises `DuplicatePrimaryKeyError` otherwise — both when wrapping a raw dataframe and when building one from model instances:
+
+```python
+import polars as pl
+
+from generated import CustomerPl
+from tyframe.validation.exceptions import DuplicatePrimaryKeyError
+from tyframe.validation.polars import PolarsValidator
+
+df = pl.DataFrame({'id': [1, 1, 2], 'name': ['Ada', 'Grace', 'Alan']})
+CustomerPl(df, PolarsValidator())  # raises DuplicatePrimaryKeyError: Duplicate values found in primary key column(s): ['id']
+```
+
+Disable the check with the row-level config:
+
+```python
+from tyframe.validation.config import TyframeRowValidation
+from tyframe.validation.polars import PolarsValidator
+
+lenient = PolarsValidator(row_config=TyframeRowValidation(validate_pk_uniqueness=False))
+CustomerPl(df, lenient)  # duplicate ids allowed
+```
+
+Models without pk-annotated columns skip the check entirely.
+
+## Column tags
+
+Annotate fields with `TyframeColumnTags` to group columns by role, and retrieve them with `Model.columns_with_tag(tag)` (the generated wrapper exposes the same classmethod):
+
+```python
+from typing import Annotated
+
+from tyframe.base_df_model import BaseDfModel
+from tyframe.tagging import TyframeColumnTags
+
+
+class Transaction(BaseDfModel):
+    customer_id: Annotated[int, TyframeColumnTags('join_key')]
+    amount: Annotated[float, TyframeColumnTags('total_price')]
+    region: Annotated[str, TyframeColumnTags('region')]
+
+
+Transaction.columns_with_tag('join_key')  # ['customer_id']
+TransactionPl.columns_with_tag('region')  # ['region']
+```
+
+`TyframeTag` lists the built-in tags (`join_key`, `map_key`, `country`, `unit_price`, ...). To allow custom tags, subclass with your own tag type, e.g. `class MyModel(BaseDfModel[MyTag])` where `MyTag = TyframeTag | Literal['custom']` and annotate with `BaseColumnTags[MyTag]('custom')`.
+
+## Performance
+
+Column validation is lightweight: the cost scales with the **number of columns, not the number of rows**. 
 
 
 `drop_extra_columns=True`:
@@ -204,5 +287,12 @@ validator.validate(Transaction, small)  # ~0.001 ms
 validator.validate(Transaction, big)  # ~0.001 ms — same: cost is per column, not per row
 ```
 
-The project maintains a benchmark script to verify that future changes will not degrade the performance.
-YOu can run it with `poe benchmark` to get the expected performance on your machine.
+The project maintains a benchmark script to verify that future changes will not degrade the performance. Run it with `poe benchmark` to get the expected performance on your machine.
+
+The one exception to "flat across rows" is the primary-key uniqueness check, which by design scales with the number of rows. PK-check benchmark (polars, single pk column, `validate_pk_uniqueness=True`):
+
+| rows | 100 | 10,000 | 1,000,000 |
+| --- | --- | --- | --- |
+| mean (ms) | 0.051 | 0.097 | 2.848 |
+
+With `validate_pk_uniqueness=False` the check is skipped and the cost stays flat (~0.001 ms at any row count).
