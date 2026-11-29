@@ -1,21 +1,38 @@
+import importlib
 import sys
 import types
 from abc import ABCMeta, abstractmethod
 from pathlib import Path
 from typing import Any, Literal, Union, cast, get_args, get_origin
 
+from pydantic import field_validator
 from pydantic.alias_generators import to_snake
 
 import tyframe.tagging
 from tyframe.base_df_model.base_df_model import BaseDfModel
 from tyframe.code_gen.class_finder import find_child_classes
 from tyframe.code_gen.config import BaseCodeGeneratorConfig
+from tyframe.typed_df.base_typed_df import BaseTypedDf
 
 
 class TypedDfGeneratorConfig(BaseCodeGeneratorConfig):
     """Configuration for the TypedDfGenerator."""
 
     col_property_suffix: str = '_col'
+
+    # Dotted path to a user-defined base class, e.g. "my_pkg.base.MyTypedPolarsDataFrame".
+    # Generated wrappers inherit from it instead of the built-in base, so users can
+    # subclass e.g. TypedPolarsDataFrame, add their own methods, and have every
+    # generated wrapper expose them. The class must stay generic over the model type.
+    typed_df_base_class: str | None = None
+
+    @field_validator('typed_df_base_class')
+    @classmethod
+    def _validate_typed_df_base_class(cls, value: str | None) -> str | None:
+        if value is not None and not value.rpartition('.')[0]:
+            msg = f'typed_df_base_class must be a dotted path like "my_pkg.base.MyBase", got {value!r}'
+            raise ValueError(msg)
+        return value
 
 
 def _literal_values(tag_type: Any) -> list[str]:  # pyright:ignore[reportExplicitAny]  # noqa: ANN401
@@ -39,6 +56,30 @@ class BasedTypedDfGenerator(metaclass=ABCMeta):
     ) -> None:
         self.config = config
         self._generated_class_suffix = generated_class_suffix
+        self._validate_custom_base_class()
+
+    def _validate_custom_base_class(self) -> None:
+        """Fail fast if a configured `typed_df_base_class` does not match this generator's df type.
+
+        The generated code inherits from the configured base, so a mismatch (e.g. a polars
+        base with `--df-type pandas`) would only surface as broken code downstream.
+        """
+        if self.config.typed_df_base_class is None:
+            return
+        dotted = self.config.typed_df_base_class
+        module_name, _, class_name = dotted.rpartition('.')
+        try:
+            base_class = getattr(importlib.import_module(module_name), class_name)
+        except (ImportError, AttributeError) as err:
+            msg = f'Cannot import typed_df_base_class {dotted!r}: {err}'
+            raise ValueError(msg) from err
+        builtin = self.default_base_class()
+        if not (isinstance(base_class, type) and issubclass(base_class, builtin)):
+            msg = (
+                f'typed_df_base_class {dotted!r} must be a subclass of '
+                f"{builtin.__module__}.{builtin.__name__}, the base class for this generator's df type"
+            )
+            raise TypeError(msg)
 
     def generate_typed_df_class(
         self,
@@ -110,7 +151,8 @@ class BasedTypedDfGenerator(metaclass=ABCMeta):
             section_parts = self._find_code_gen_section(existing_content)
 
             if section_parts is not None:
-                before_start, _, after_end = section_parts
+                before_start, old_code_gen_section, after_end = section_parts
+                before_start = self._replace_base_class_import(before_start, old_code_gen_section)
                 new_code_gen_section = self.generate_code_gen_section(model)
 
                 with file.open('w') as f:
@@ -124,6 +166,44 @@ class BasedTypedDfGenerator(metaclass=ABCMeta):
             _ = f.write(self.generate_typed_df_class(model))
 
         return file
+
+    def _replace_base_class_import(self, before_start: str, old_code_gen_section: str) -> str:
+        """Update the base-class import in an existing file header to match the current config.
+
+        The class definition inside the code-gen section is regenerated (and so references the
+        configured base class), so the header import must point at the same base class.
+
+        Args:
+            before_start: The file content before the code-gen start marker.
+            old_code_gen_section: The previous code-gen section, used to find the old base class name.
+
+        Returns:
+            The updated header content.
+
+        """
+        new_import = self.typed_df_base_class_import()
+        if new_import in before_start:
+            return before_start
+        old_base_name = self._base_name_from_class_definition(old_code_gen_section)
+        if old_base_name is None:
+            return before_start
+        lines = before_start.split('\n')
+        for idx, line in enumerate(lines):
+            if line.startswith('from ') and f'import {old_base_name}' in line:
+                lines[idx] = new_import
+                return '\n'.join(lines)
+        # Old import not found (e.g. aliased); append the new one before the markers.
+        stripped = before_start.rstrip('\n')
+        return f'{stripped}\n{new_import}\n' if stripped else f'{new_import}\n'
+
+    @staticmethod
+    def _base_name_from_class_definition(code_gen_section: str) -> str | None:
+        """Extract the base class name from the `class X(Base[Model]):` line of a code-gen section."""
+        for line in code_gen_section.split('\n'):
+            stripped = line.strip()
+            if stripped.startswith('class ') and '(' in stripped:
+                return stripped.split('(', 1)[1].split('[', 1)[0].strip()
+        return None
 
     def _generate_init_file(
         self,
@@ -428,15 +508,42 @@ class BasedTypedDfGenerator(metaclass=ABCMeta):
                 return args[0]
         return None
 
-    @abstractmethod
+    def _custom_base_class(self) -> tuple[str, str] | None:
+        """Return the (module, class name) of the user-configured base class, if any."""
+        if self.config.typed_df_base_class is None:
+            return None
+        module, _, name = self.config.typed_df_base_class.rpartition('.')
+        return module, name
+
     def typed_df_base_class_import(self) -> str:
         """Generate the import statement for the base typed DataFrame class.
+
+        Uses the user-configured `typed_df_base_class` if set, otherwise the built-in base.
 
         Returns:
             str: A string representing the import statement for the base typed DataFrame class.
 
         """
+        custom = self._custom_base_class()
+        if custom is not None:
+            module, name = custom
+            return f'from {module} import {name}'
+        return self.default_typed_df_base_class_import()
+
+    @abstractmethod
+    def default_base_class(self) -> type[BaseTypedDf[Any, Any]]:  # pyright:ignore[reportExplicitAny]
+        """Return the built-in base typed DataFrame class for this generator's df type.
+
+        Returns:
+            The built-in base class (e.g. TypedPolarsDataFrame for polars).
+
+        """
         raise NotImplementedError  # pragma: no cover
+
+    def default_typed_df_base_class_import(self) -> str:
+        """Generate the import statement for the built-in base typed DataFrame class."""
+        cls = self.default_base_class()
+        return f'from {cls.__module__} import {cls.__name__}'
 
     def generate_class(
         self,
@@ -459,15 +566,21 @@ class BasedTypedDfGenerator(metaclass=ABCMeta):
             *self.generate_columns_with_tag_method(model),
         ]
 
-    @abstractmethod
     def typed_df_name(self) -> str:
-        """Get the name of the base typed DataFrame class.
+        """Get the name of the base typed DataFrame class (custom from config, or built-in).
 
         Returns:
             str: A string representing the name of the base typed DataFrame class.
 
         """
-        raise NotImplementedError  # pragma: no cover
+        custom = self._custom_base_class()
+        if custom is not None:
+            return custom[1]
+        return self.default_typed_df_name()
+
+    def default_typed_df_name(self) -> str:
+        """Get the name of the built-in base typed DataFrame class."""
+        return self.default_base_class().__name__
 
     def generate_class_definition(
         self,

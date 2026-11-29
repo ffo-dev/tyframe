@@ -1,12 +1,12 @@
 import polars as pl
 
+from examples.custom.csv_polars_base import CsvPolarsDataFrame
 from examples.source.models import Customer
 from tyframe.tagging import TyframeTag
-from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame
 
 
 #### CODE-GEN START
-class CustomerPl(TypedPolarsDataFrame[Customer]):
+class CustomerPl(CsvPolarsDataFrame[Customer]):
     model: type[Customer] = Customer
     id: str = 'id'
     name: str = 'name'

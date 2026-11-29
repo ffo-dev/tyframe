@@ -1,0 +1,5 @@
+col_property_suffix: '_col'
+indentation_size: 4
+# Generated example wrappers inherit from the user-defined CsvPolarsDataFrame
+# instead of the built-in TypedPolarsDataFrame, so they get read_csv.
+typed_df_base_class: 'examples.custom.csv_polars_base.CsvPolarsDataFrame'

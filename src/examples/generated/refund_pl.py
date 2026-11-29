@@ -1,12 +1,12 @@
 import polars as pl
 
+from examples.custom.csv_polars_base import CsvPolarsDataFrame
 from examples.source.models import Refund
 from tyframe.tagging import TyframeTag
-from tyframe.typed_df.polars.typed_polars import TypedPolarsDataFrame
 
 
 #### CODE-GEN START
-class RefundPl(TypedPolarsDataFrame[Refund]):
+class RefundPl(CsvPolarsDataFrame[Refund]):
     model: type[Refund] = Refund
     id: str = 'id'
     customer_id: str = 'customer_id'
