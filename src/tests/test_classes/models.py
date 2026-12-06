@@ -54,3 +54,21 @@ class CustomerOrder(BaseDfModel):
     name: str
     order_id: int
     amount: float
+
+
+class Order(BaseDfModel):
+    """Order with a differently-named join key (customer_id vs Customer.id)."""
+
+    order_id: int
+    customer_id: int
+    amount: float
+
+
+class CustomerOrderWithKey(BaseDfModel):
+    """Joined result for pandas dict-join (pandas keeps the right join key)."""
+
+    id: int
+    name: str
+    customer_id: int
+    order_id: int
+    amount: float

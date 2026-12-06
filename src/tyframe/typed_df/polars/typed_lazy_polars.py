@@ -6,7 +6,7 @@ import polars as pl
 from polars._typing import IntoExpr, IntoExprColumn, JoinStrategy
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
-from tyframe.typed_df.base_typed_df import BaseTypedDf
+from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinOn
 from tyframe.typed_df.polars.common import PolarsJoinType, flip_bool
 
 type TypedPlDataframeInputData = pl.LazyFrame | list[BaseDfModel]
@@ -50,10 +50,12 @@ class TypedLazyPolarsDataFrame[
     def _join_df(
         self,
         other: pl.LazyFrame,
-        on: str | list[str],
+        on: JoinOn,
         how: PolarsJoinType,
     ) -> pl.LazyFrame:
         polars_how: JoinStrategy = 'full' if how == 'outer' else how
+        if isinstance(on, dict):
+            return self._df.join(other, left_on=list(on.keys()), right_on=list(on.values()), how=polars_how)
         return self._df.join(other, on=on, how=polars_how)
 
     @override

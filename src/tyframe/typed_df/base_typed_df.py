@@ -27,6 +27,9 @@ DataFrameType = TypeVar('DataFrameType')
 JoinHowT = TypeVar('JoinHowT', bound=str)
 _T = TypeVar('_T', bound=TypedDfProtocol)
 
+JoinOn = str | list[str] | dict[str, str]
+"""Join key specification: same-name column(s), or a mapping of left→right column names."""
+
 
 class BaseTypedDf[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
@@ -141,7 +144,7 @@ class BaseTypedDf[
     def _join_df(
         self,
         other: DataFrameType,
-        on: str | list[str],
+        on: JoinOn,
         how: JoinHowT,
     ) -> DataFrameType:
         raise NotImplementedError  # pragma: no cover
@@ -151,7 +154,7 @@ class BaseTypedDf[
         other: 'BaseTypedDf[Any, DataFrameType, JoinHowT]',  # pyright:ignore[reportExplicitAny]
         result_type: type[_T],
         validator: BaseValidator[DataFrameType],
-        on: str | list[str],
+        on: JoinOn,
         how: JoinHowT = 'inner',  # type: ignore[assignment]
     ) -> _T:
         """Join this typed DataFrame with another and return a new typed wrapper.
@@ -163,7 +166,8 @@ class BaseTypedDf[
                 non-cross joins).
             validator: Validator used to validate the joined DataFrame against
                 ``result_type``'s model.
-            on: Column name(s) to join on.
+            on: Join key(s). A string or list of strings for same-name columns on both
+                sides, or a dict mapping left column names to right column names.
             how: Join strategy. Supported values depend on the backend.
 
         Returns:

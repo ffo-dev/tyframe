@@ -1,13 +1,17 @@
 from tests.generated_models.lazy_polars.customer_lpl import CustomerLpl
 from tests.generated_models.lazy_polars.customer_order_lpl import CustomerOrderLpl
 from tests.generated_models.lazy_polars.order_by_customer_lpl import OrderByCustomerLpl
+from tests.generated_models.lazy_polars.order_lpl import OrderLpl
 from tests.generated_models.pandas.customer_order_pd import CustomerOrderPd
+from tests.generated_models.pandas.customer_order_with_key_pd import CustomerOrderWithKeyPd
 from tests.generated_models.pandas.customer_pd import CustomerPd
 from tests.generated_models.pandas.order_by_customer_pd import OrderByCustomerPd
+from tests.generated_models.pandas.order_pd import OrderPd
 from tests.generated_models.polars.customer_order_pl import CustomerOrderPl
 from tests.generated_models.polars.customer_pl import CustomerPl
 from tests.generated_models.polars.order_by_customer_pl import OrderByCustomerPl
-from tests.test_classes.models import Customer, CustomerOrder, OrderByCustomer
+from tests.generated_models.polars.order_pl import OrderPl
+from tests.test_classes.models import Customer, CustomerOrder, CustomerOrderWithKey, Order, OrderByCustomer
 from tyframe.validation.pandas import PandasValidator
 from tyframe.validation.polars import LazyPolarsValidator, PolarsValidator
 
@@ -20,6 +24,10 @@ ORDERS = [
     OrderByCustomer(id=1, order_id=101, amount=50.0),
     OrderByCustomer(id=1, order_id=102, amount=75.0),
     OrderByCustomer(id=2, order_id=103, amount=20.0),
+]
+ORDERS_DIFF_KEY = [
+    Order(order_id=101, customer_id=1, amount=50.0),
+    Order(order_id=103, customer_id=2, amount=20.0),
 ]
 
 
@@ -93,3 +101,55 @@ def test_join_result_is_typed() -> None:
     )
     assert type(joined) is CustomerOrderPl
     assert not isinstance(joined, CustomerPl)
+
+
+def test_join_dict_on_polars() -> None:
+    """Join with different column names on left/right via dict."""
+    customers = CustomerPl(input_data=CUSTOMERS, validator=PolarsValidator())
+    orders = OrderPl(input_data=ORDERS_DIFF_KEY, validator=PolarsValidator())
+    # polars drops the right join key, so result has id, name, order_id, amount
+    joined = customers.join(
+        orders,
+        result_type=CustomerOrderPl,
+        validator=PolarsValidator(),
+        on={CustomerPl.id: OrderPl.customer_id},
+        how='inner',
+    )
+    assert isinstance(joined, CustomerOrderPl)
+    records = joined.collect()
+    assert len(records) == 2
+    assert CustomerOrder(id=1, name='Alice', order_id=101, amount=50.0) in records
+    assert CustomerOrder(id=2, name='Bob', order_id=103, amount=20.0) in records
+
+
+def test_join_dict_on_pandas() -> None:
+    """Join with different column names on left/right via dict (pandas keeps right key)."""
+    customers = CustomerPd(input_data=CUSTOMERS, validator=PandasValidator())
+    orders = OrderPd(input_data=ORDERS_DIFF_KEY, validator=PandasValidator())
+    joined = customers.join(
+        orders,
+        result_type=CustomerOrderWithKeyPd,
+        validator=PandasValidator(),
+        on={CustomerPd.id: OrderPd.customer_id},
+        how='inner',
+    )
+    assert isinstance(joined, CustomerOrderWithKeyPd)
+    records = joined.collect()
+    assert len(records) == 2
+    assert CustomerOrderWithKey(id=1, name='Alice', customer_id=1, order_id=101, amount=50.0) in records
+
+
+def test_join_dict_on_lazy_polars() -> None:
+    customers = CustomerLpl(input_data=CUSTOMERS, validator=LazyPolarsValidator())
+    orders = OrderLpl(input_data=ORDERS_DIFF_KEY, validator=LazyPolarsValidator())
+    joined = customers.join(
+        orders,
+        result_type=CustomerOrderLpl,
+        validator=LazyPolarsValidator(),
+        on={CustomerLpl.id: OrderLpl.customer_id},
+        how='inner',
+    )
+    assert isinstance(joined, CustomerOrderLpl)
+    records = joined.collect()
+    assert len(records) == 2
+    assert CustomerOrder(id=1, name='Alice', order_id=101, amount=50.0) in records

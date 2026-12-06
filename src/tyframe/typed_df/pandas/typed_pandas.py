@@ -5,7 +5,7 @@ from typing import Any, Literal, Self, cast, override
 import pandas as pd
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
-from tyframe.typed_df.base_typed_df import BaseTypedDf
+from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinOn
 
 type TypedPandasDataframeInputData = pd.DataFrame | list[BaseDfModel]
 
@@ -46,9 +46,11 @@ class TypedPandasDataFrame[
     def _join_df(
         self,
         other: pd.DataFrame,
-        on: str | list[str],
+        on: JoinOn,
         how: PandasJoinType,
     ) -> pd.DataFrame:
+        if isinstance(on, dict):
+            return self._df.merge(other, left_on=list(on.keys()), right_on=list(on.values()), how=how)
         return self._df.merge(other, on=on, how=how)
 
     @override
