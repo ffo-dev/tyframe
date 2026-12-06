@@ -21,7 +21,16 @@ from pathlib import Path
 
 import polars as pl
 
-from examples.generated import CustomerPl, CustomerSpendSummaryPl, RefundPl, TransactionPl
+from examples.generated import (
+    CustomerPl,
+    CustomerRefundPl,
+    CustomerSpendDetailPl,
+    CustomerSpendPl,
+    CustomerSpendSummaryPl,
+    RefundPl,
+    SpendAndRefundPl,
+    TransactionPl,
+)
 from examples.source.models import Customer, Refund, Transaction
 from tyframe.validation.config import TyframeRowValidation
 from tyframe.validation.exceptions import DuplicatePrimaryKeyError
@@ -79,29 +88,47 @@ def net_spend_per_customer(
     transactions: TransactionPl,
     refunds: RefundPl,
 ) -> CustomerSpendSummaryPl:
-    """Compose several typed wrappers into a single typed report."""
-    gross = (
-        transactions.df.group_by(transactions.customer_id)
-        .agg(pl.col(transactions.amount).sum().alias('spent'))
-        .rename({transactions.customer_id: customers.id})
+    """Compose typed group_by_agg + join into a single typed report."""
+    spend = transactions.group_by_agg(
+        result_type=CustomerSpendPl,
+        validator=VALIDATOR,
+        by=TransactionPl.customer_id,
+        aggs=pl.col(TransactionPl.amount).sum().alias(CustomerSpendPl.spent),
     )
-    refunded = (
-        refunds.df.group_by(refunds.customer_id)
-        .agg(pl.col(refunds.amount).sum().alias('refunded'))
-        .rename({refunds.customer_id: customers.id})
+    refunded = refunds.group_by_agg(
+        result_type=CustomerRefundPl,
+        validator=VALIDATOR,
+        by=RefundPl.customer_id,
+        aggs=pl.col(RefundPl.amount).sum().alias(CustomerRefundPl.refunded),
     )
-    report = (
-        customers.df.join(gross, on=customers.id, how='left')
-        .join(refunded, on=customers.id, how='left')
-        .with_columns(
-            pl.col('spent').fill_null(0.0),
-            pl.col('refunded').fill_null(0.0),
+    spend_and_refund = spend.join(
+        refunded,
+        result_type=SpendAndRefundPl,
+        validator=VALIDATOR,
+        on=CustomerSpendPl.customer_id,
+        how='left',
+    )
+    detail = customers.join(
+        spend_and_refund,
+        result_type=CustomerSpendDetailPl,
+        validator=VALIDATOR,
+        on={CustomerPl.id: SpendAndRefundPl.customer_id},
+        how='left',
+    )
+    report_df = (
+        detail.df.with_columns(
+            pl.col(CustomerSpendDetailPl.spent).fill_null(0.0),
+            pl.col(CustomerSpendDetailPl.refunded).fill_null(0.0),
         )
-        .with_columns((pl.col('spent') - pl.col('refunded')).alias(CustomerSpendSummaryPl.net_spend))
+        .with_columns(
+            (pl.col(CustomerSpendDetailPl.spent) - pl.col(CustomerSpendDetailPl.refunded)).alias(
+                CustomerSpendSummaryPl.net_spend
+            )
+        )
         .select(CustomerSpendSummaryPl.columns())
         .sort(CustomerSpendSummaryPl.net_spend, descending=True)
     )
-    return CustomerSpendSummaryPl(report, VALIDATOR)
+    return CustomerSpendSummaryPl(report_df, VALIDATOR)
 
 
 def vip_customers(
