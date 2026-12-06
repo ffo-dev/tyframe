@@ -91,6 +91,49 @@ class TransactionPl(TypedPolarsDataFrame[Transaction]):
         return filtered.sort(self.amount, ascending=False)
 ```
 
+## Typed operations: join and group_by_agg
+
+Typed wrappers support composable operations that return new typed wrappers — `join` and `group_by_agg` each take a `result_type` (the wrapper class for the output schema) and a `validator`, and validate the result against that model:
+
+```python
+import polars as pl
+
+from generated import CustomerOrderPl, CustomerPl, CustomerSpendPl, OrderPl
+from tyframe.validation.polars import PolarsValidator
+
+validator = PolarsValidator()
+
+# group_by + agg → typed result
+spend = transactions.group_by_agg(
+    result_type=CustomerSpendPl,
+    validator=validator,
+    by=TransactionPl.customer_id,
+    aggs=pl.col(TransactionPl.amount).sum().alias(CustomerSpendPl.total),
+)
+
+# join on same-name column
+joined = customers.join(
+    orders,
+    result_type=CustomerOrderPl,
+    validator=validator,
+    on=CustomerPl.id,
+    how='inner',
+)
+
+# join with different column names on each side
+joined = customers.join(
+    orders,
+    result_type=CustomerOrderPl,
+    validator=validator,
+    on={CustomerPl.id: OrderPl.customer_id},
+    how='left',
+)
+```
+
+`on` accepts a `str`, `list[str]` (same-name columns on both sides), or `dict[str, str]` (left→right column mapping for differently-named keys). `how` is backend-specific: polars supports `'inner'`, `'left'`, `'right'`, `'outer'`, `'semi'`, `'anti'`, `'cross'`; pandas supports `'inner'`, `'left'`, `'right'`, `'outer'`. The `aggs` argument uses the backend's native expression types — polars expressions for polars/lazy_polars, a pandas agg mapping for pandas.
+
+Note: the `result_type` model must match the actual output column names. Polars drops the right-side join key in a join; pandas keeps it. Polars `group_by` keeps the group key name; the agg output uses whatever alias you give the expression.
+
 ## Migrating existing DataFrames
 
 Already have raw pandas/polars dataframes (loaded from CSV, a database, ...) and want typed wrappers for them? Kickstart the migration by generating a `BaseDfModel` straight from the dataframe — no need to write the model by hand. `PolarsModelGenerator` / `PandasModelGenerator` map each column's dtype to a Python type via the dtype mapping:
