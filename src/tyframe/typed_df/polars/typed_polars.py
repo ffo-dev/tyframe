@@ -10,11 +10,12 @@ from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinOn
 from tyframe.typed_df.polars.common import PolarsJoinType, flip_bool
 
 type TypedPlDataframeInputData = pl.DataFrame | list[BaseDfModel]
+type PolarsAggs = IntoExpr | Iterable[IntoExpr]
 
 
 class TypedPolarsDataFrame[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
-](BaseTypedDf[ModelType, pl.DataFrame, PolarsJoinType], metaclass=ABCMeta):
+](BaseTypedDf[ModelType, pl.DataFrame, PolarsJoinType, PolarsAggs], metaclass=ABCMeta):
     _df: pl.DataFrame
     model: type[ModelType]
 
@@ -57,6 +58,14 @@ class TypedPolarsDataFrame[
         if isinstance(on, dict):
             return self._df.join(other, left_on=list(on.keys()), right_on=list(on.values()), how=polars_how)
         return self._df.join(other, on=on, how=polars_how)
+
+    @override
+    def _group_by_agg_df(
+        self,
+        by: str | list[str],
+        aggs: PolarsAggs,
+    ) -> pl.DataFrame:
+        return self._df.group_by(by).agg(aggs).sort(by)
 
     @override
     def filter(

@@ -25,6 +25,7 @@ class TypedDfProtocol(Protocol):
 
 DataFrameType = TypeVar('DataFrameType')
 JoinHowT = TypeVar('JoinHowT', bound=str)
+AggsT = TypeVar('AggsT')
 _T = TypeVar('_T', bound=TypedDfProtocol)
 
 JoinOn = str | list[str] | dict[str, str]
@@ -35,6 +36,7 @@ class BaseTypedDf[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
     DataFrameType,
     JoinHowT,
+    AggsT,
 ](metaclass=ABCMeta):
     _df: DataFrameType
     validator: BaseValidator[DataFrameType]
@@ -149,9 +151,17 @@ class BaseTypedDf[
     ) -> DataFrameType:
         raise NotImplementedError  # pragma: no cover
 
+    @abstractmethod
+    def _group_by_agg_df(
+        self,
+        by: str | list[str],
+        aggs: AggsT,
+    ) -> DataFrameType:
+        raise NotImplementedError  # pragma: no cover
+
     def join(
         self,
-        other: 'BaseTypedDf[Any, DataFrameType, JoinHowT]',  # pyright:ignore[reportExplicitAny]
+        other: 'BaseTypedDf[Any, DataFrameType, JoinHowT, AggsT]',  # pyright:ignore[reportExplicitAny]
         result_type: type[_T],
         validator: BaseValidator[DataFrameType],
         on: JoinOn,
@@ -175,6 +185,28 @@ class BaseTypedDf[
         """
         joined = self._join_df(other._df, on, how)  # pyright:ignore[reportPrivateUsage]  # noqa: SLF001
         return result_type(joined, validator)
+
+    def group_by_agg(
+        self,
+        result_type: type[_T],
+        validator: BaseValidator[DataFrameType],
+        by: str | list[str],
+        aggs: AggsT,
+    ) -> _T:
+        """Group by column(s) and aggregate, returning a new typed wrapper.
+
+        Args:
+            result_type: The typed wrapper class for the aggregated result. Its model
+                must cover the group-by column(s) plus all aggregated output columns.
+            validator: Validator used to validate the result against ``result_type``'s model.
+            by: Column name(s) to group by.
+            aggs: Aggregation specification. The type depends on the backend.
+
+        Returns:
+            A new instance of ``result_type`` wrapping the aggregated DataFrame.
+        """
+        aggregated = self._group_by_agg_df(by, aggs)
+        return result_type(aggregated, validator)
 
     def first(self) -> ModelType:
         return self.model(**self._head_record())

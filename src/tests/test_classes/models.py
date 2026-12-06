@@ -72,3 +72,24 @@ class CustomerOrderWithKey(BaseDfModel):
     customer_id: int
     order_id: int
     amount: float
+
+
+class CustomerSpend(BaseDfModel):
+    """Aggregated result: sum of amounts per customer."""
+
+    id: int
+    total: float
+
+
+class CustomerSpendByCustId(BaseDfModel):
+    """Polars agg result: group key customer_id + aliased agg column."""
+
+    customer_id: int
+    total: float
+
+
+class CustomerAmountByCustId(BaseDfModel):
+    """Pandas agg result: group key customer_id + original column name amount."""
+
+    customer_id: int
+    amount: float
