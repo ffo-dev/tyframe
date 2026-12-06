@@ -26,7 +26,9 @@ ORDERS = [
 def test_join_inner_polars() -> None:
     customers = CustomerPl(input_data=CUSTOMERS, validator=PolarsValidator())
     orders = OrderByCustomerPl(input_data=ORDERS, validator=PolarsValidator())
-    joined = customers.join(orders, result_type=CustomerOrderPl, on=CustomerPl.id, how='inner')
+    joined = customers.join(
+        orders, result_type=CustomerOrderPl, validator=PolarsValidator(), on=CustomerPl.id, how='inner'
+    )
     assert isinstance(joined, CustomerOrderPl)
     assert joined.validated
     records = joined.collect()
@@ -39,7 +41,9 @@ def test_join_inner_polars() -> None:
 def test_join_left_polars() -> None:
     customers = CustomerPl(input_data=CUSTOMERS, validator=PolarsValidator())
     orders = OrderByCustomerPl(input_data=ORDERS[:1], validator=PolarsValidator())
-    joined = customers.join(orders, result_type=CustomerOrderPl, on=CustomerPl.id, how='left')
+    joined = customers.join(
+        orders, result_type=CustomerOrderPl, validator=PolarsValidator(), on=CustomerPl.id, how='left'
+    )
     # 3 customers, only id=1 matches → 3 rows (2 with null order columns)
     assert joined.count() == 3
 
@@ -47,7 +51,9 @@ def test_join_left_polars() -> None:
 def test_join_inner_pandas() -> None:
     customers = CustomerPd(input_data=CUSTOMERS, validator=PandasValidator())
     orders = OrderByCustomerPd(input_data=ORDERS, validator=PandasValidator())
-    joined = customers.join(orders, result_type=CustomerOrderPd, on=CustomerPd.id, how='inner')
+    joined = customers.join(
+        orders, result_type=CustomerOrderPd, validator=PandasValidator(), on=CustomerPd.id, how='inner'
+    )
     assert isinstance(joined, CustomerOrderPd)
     assert joined.validated
     records = joined.collect()
@@ -58,7 +64,9 @@ def test_join_inner_pandas() -> None:
 def test_join_left_pandas() -> None:
     customers = CustomerPd(input_data=CUSTOMERS, validator=PandasValidator())
     orders = OrderByCustomerPd(input_data=ORDERS, validator=PandasValidator())
-    joined = customers.join(orders, result_type=CustomerOrderPd, on=CustomerPd.id, how='left')
+    joined = customers.join(
+        orders, result_type=CustomerOrderPd, validator=PandasValidator(), on=CustomerPd.id, how='left'
+    )
     # Customer 1 matches 2 orders, customer 2 matches 1, customer 3 matches 0 → 4 rows
     assert joined.count() == 4
 
@@ -66,7 +74,9 @@ def test_join_left_pandas() -> None:
 def test_join_inner_lazy_polars() -> None:
     customers = CustomerLpl(input_data=CUSTOMERS, validator=LazyPolarsValidator())
     orders = OrderByCustomerLpl(input_data=ORDERS, validator=LazyPolarsValidator())
-    joined = customers.join(orders, result_type=CustomerOrderLpl, on=CustomerLpl.id, how='inner')
+    joined = customers.join(
+        orders, result_type=CustomerOrderLpl, validator=LazyPolarsValidator(), on=CustomerLpl.id, how='inner'
+    )
     assert isinstance(joined, CustomerOrderLpl)
     assert joined.validated
     records = joined.collect()
@@ -78,6 +88,8 @@ def test_join_result_is_typed() -> None:
     """The result of join returns the correct typed wrapper, not the input type."""
     customers = CustomerPl(input_data=CUSTOMERS, validator=PolarsValidator())
     orders = OrderByCustomerPl(input_data=ORDERS, validator=PolarsValidator())
-    joined = customers.join(orders, result_type=CustomerOrderPl, on=CustomerPl.id, how='inner')
+    joined = customers.join(
+        orders, result_type=CustomerOrderPl, validator=PolarsValidator(), on=CustomerPl.id, how='inner'
+    )
     assert type(joined) is CustomerOrderPl
     assert not isinstance(joined, CustomerPl)

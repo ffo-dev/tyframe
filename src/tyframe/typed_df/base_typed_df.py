@@ -150,6 +150,7 @@ class BaseTypedDf[
         self,
         other: 'BaseTypedDf[Any, DataFrameType, JoinHowT]',  # pyright:ignore[reportExplicitAny]
         result_type: type[_T],
+        validator: BaseValidator[DataFrameType],
         on: str | list[str],
         how: JoinHowT = 'inner',  # type: ignore[assignment]
     ) -> _T:
@@ -160,6 +161,8 @@ class BaseTypedDf[
             result_type: The typed wrapper class for the joined result. Its model must
                 cover all columns from both sides (minus the right-side join key for
                 non-cross joins).
+            validator: Validator used to validate the joined DataFrame against
+                ``result_type``'s model.
             on: Column name(s) to join on.
             how: Join strategy. Supported values depend on the backend.
 
@@ -167,7 +170,7 @@ class BaseTypedDf[
             A new instance of ``result_type`` wrapping the joined DataFrame.
         """
         joined = self._join_df(other._df, on, how)  # pyright:ignore[reportPrivateUsage]  # noqa: SLF001
-        return result_type(joined, self.validator)
+        return result_type(joined, validator)
 
     def first(self) -> ModelType:
         return self.model(**self._head_record())
