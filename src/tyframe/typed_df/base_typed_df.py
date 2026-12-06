@@ -24,14 +24,14 @@ class TypedDfProtocol(Protocol):
 
 
 DataFrameType = TypeVar('DataFrameType')
-JoinHowT = TypeVar('JoinHowT', bound=str, default=str)
+JoinHowT = TypeVar('JoinHowT', bound=str)
 _T = TypeVar('_T', bound=TypedDfProtocol)
 
 
 class BaseTypedDf[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
     DataFrameType,
-    JoinHowT = str,
+    JoinHowT,
 ](metaclass=ABCMeta):
     _df: DataFrameType
     validator: BaseValidator[DataFrameType]
