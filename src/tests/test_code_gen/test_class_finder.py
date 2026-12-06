@@ -2,8 +2,11 @@ from pathlib import Path
 
 from tests.test_classes.models import (
     Customer,
+    CustomerAmountByCustId,
     CustomerOrder,
     CustomerOrderWithKey,
+    CustomerSpend,
+    CustomerSpendByCustId,
     CustomTagModel,
     OneColModel,
     Order,
@@ -32,6 +35,9 @@ def test_find_child_classes_includes_indirect_descendants() -> None:
             CustomerOrder,
             Order,
             CustomerOrderWithKey,
+            CustomerSpend,
+            CustomerSpendByCustId,
+            CustomerAmountByCustId,
         ],
         key=lambda x: x.__name__,
     )

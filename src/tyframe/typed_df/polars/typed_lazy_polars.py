@@ -8,13 +8,14 @@ from polars._typing import IntoExpr, IntoExprColumn, JoinStrategy
 from tyframe.base_df_model.base_df_model import BaseDfModel
 from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinOn
 from tyframe.typed_df.polars.common import PolarsJoinType, flip_bool
+from tyframe.typed_df.polars.typed_polars import PolarsAggs
 
 type TypedPlDataframeInputData = pl.LazyFrame | list[BaseDfModel]
 
 
 class TypedLazyPolarsDataFrame[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
-](BaseTypedDf[ModelType, pl.LazyFrame, PolarsJoinType], metaclass=ABCMeta):
+](BaseTypedDf[ModelType, pl.LazyFrame, PolarsJoinType, PolarsAggs], metaclass=ABCMeta):
     _df: pl.LazyFrame
     model: type[ModelType]
 
@@ -57,6 +58,14 @@ class TypedLazyPolarsDataFrame[
         if isinstance(on, dict):
             return self._df.join(other, left_on=list(on.keys()), right_on=list(on.values()), how=polars_how)
         return self._df.join(other, on=on, how=polars_how)
+
+    @override
+    def _group_by_agg_df(
+        self,
+        by: str | list[str],
+        aggs: PolarsAggs,
+    ) -> pl.LazyFrame:
+        return self._df.group_by(by).agg(aggs).sort(by)
 
     @override
     def filter(

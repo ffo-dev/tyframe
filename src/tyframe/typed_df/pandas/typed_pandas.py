@@ -1,5 +1,5 @@
 from abc import ABCMeta
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal, Self, cast, override
 
 import pandas as pd
@@ -10,11 +10,12 @@ from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinOn
 type TypedPandasDataframeInputData = pd.DataFrame | list[BaseDfModel]
 
 PandasJoinType = Literal['inner', 'left', 'right', 'outer']
+PandasAggs = Mapping[str, str | Callable[..., Any] | list[str | Callable[..., Any]]]
 
 
 class TypedPandasDataFrame[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
-](BaseTypedDf[ModelType, pd.DataFrame, PandasJoinType], metaclass=ABCMeta):
+](BaseTypedDf[ModelType, pd.DataFrame, PandasJoinType, PandasAggs], metaclass=ABCMeta):
     _df: pd.DataFrame
     model: type[ModelType]
 
@@ -52,6 +53,14 @@ class TypedPandasDataFrame[
         if isinstance(on, dict):
             return self._df.merge(other, left_on=list(on.keys()), right_on=list(on.values()), how=how)
         return self._df.merge(other, on=on, how=how)
+
+    @override
+    def _group_by_agg_df(
+        self,
+        by: str | list[str],
+        aggs: PandasAggs,
+    ) -> pd.DataFrame:
+        return self._df.groupby(by).agg(aggs).reset_index()  # type: ignore[call-overload]
 
     @override
     def filter(

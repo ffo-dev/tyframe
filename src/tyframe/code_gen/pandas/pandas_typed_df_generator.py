@@ -23,7 +23,7 @@ class PandasTypedDfGenerator(BasedTypedDfGenerator):
         return 'import pandas as pd'
 
     @override
-    def default_base_class(self) -> type[BaseTypedDf[Any, Any, Any]]:  # pyright:ignore[reportExplicitAny]
+    def default_base_class(self) -> type[BaseTypedDf[Any, Any, Any, Any]]:  # pyright:ignore[reportExplicitAny]
         return TypedPandasDataFrame
 
     @override
