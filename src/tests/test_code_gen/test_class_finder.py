@@ -1,6 +1,17 @@
 from pathlib import Path
 
-from tests.test_classes.models import CustomTagModel, OneColModel, OtherExample, TaggedModel, TwoColModel
+from tests.test_classes.models import (
+    Customer,
+    CustomerOrder,
+    CustomerOrderWithKey,
+    CustomTagModel,
+    OneColModel,
+    Order,
+    OrderByCustomer,
+    OtherExample,
+    TaggedModel,
+    TwoColModel,
+)
 from tyframe.base_df_model.base_df_model import BaseDfModel
 from tyframe.code_gen.class_finder import find_child_classes
 
@@ -16,6 +27,11 @@ def test_find_child_classes_includes_indirect_descendants() -> None:
             OtherExample,
             TaggedModel,
             CustomTagModel,
+            Customer,
+            OrderByCustomer,
+            CustomerOrder,
+            Order,
+            CustomerOrderWithKey,
         ],
         key=lambda x: x.__name__,
     )

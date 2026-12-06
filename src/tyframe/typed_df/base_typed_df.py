@@ -24,12 +24,17 @@ class TypedDfProtocol(Protocol):
 
 
 DataFrameType = TypeVar('DataFrameType')
+JoinHowT = TypeVar('JoinHowT', bound=str)
 _T = TypeVar('_T', bound=TypedDfProtocol)
+
+JoinOn = str | list[str] | dict[str, str]
+"""Join key specification: same-name column(s), or a mapping of left→right column names."""
 
 
 class BaseTypedDf[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
     DataFrameType,
+    JoinHowT,
 ](metaclass=ABCMeta):
     _df: DataFrameType
     validator: BaseValidator[DataFrameType]
@@ -134,6 +139,42 @@ class BaseTypedDf[
     @abstractmethod
     def _union_df(self, other: DataFrameType) -> DataFrameType:
         raise NotImplementedError  # pragma: no cover
+
+    @abstractmethod
+    def _join_df(
+        self,
+        other: DataFrameType,
+        on: JoinOn,
+        how: JoinHowT,
+    ) -> DataFrameType:
+        raise NotImplementedError  # pragma: no cover
+
+    def join(
+        self,
+        other: 'BaseTypedDf[Any, DataFrameType, JoinHowT]',  # pyright:ignore[reportExplicitAny]
+        result_type: type[_T],
+        validator: BaseValidator[DataFrameType],
+        on: JoinOn,
+        how: JoinHowT = 'inner',  # type: ignore[assignment]
+    ) -> _T:
+        """Join this typed DataFrame with another and return a new typed wrapper.
+
+        Args:
+            other: The other typed DataFrame to join with.
+            result_type: The typed wrapper class for the joined result. Its model must
+                cover all columns from both sides (minus the right-side join key for
+                non-cross joins).
+            validator: Validator used to validate the joined DataFrame against
+                ``result_type``'s model.
+            on: Join key(s). A string or list of strings for same-name columns on both
+                sides, or a dict mapping left column names to right column names.
+            how: Join strategy. Supported values depend on the backend.
+
+        Returns:
+            A new instance of ``result_type`` wrapping the joined DataFrame.
+        """
+        joined = self._join_df(other._df, on, how)  # pyright:ignore[reportPrivateUsage]  # noqa: SLF001
+        return result_type(joined, validator)
 
     def first(self) -> ModelType:
         return self.model(**self._head_record())

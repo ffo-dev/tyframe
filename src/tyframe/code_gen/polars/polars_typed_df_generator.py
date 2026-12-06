@@ -23,7 +23,7 @@ class PolarsTypedDfGenerator(BasedTypedDfGenerator):
         return 'import polars as pl'
 
     @override
-    def default_base_class(self) -> type[BaseTypedDf[Any, Any]]:  # pyright:ignore[reportExplicitAny]
+    def default_base_class(self) -> type[BaseTypedDf[Any, Any, Any]]:  # pyright:ignore[reportExplicitAny]
         return TypedPolarsDataFrame
 
     @override
@@ -46,7 +46,7 @@ class LazyPolarsTypedDfGenerator(BasedTypedDfGenerator):
         return 'import polars as pl'
 
     @override
-    def default_base_class(self) -> type[BaseTypedDf[Any, Any]]:  # pyright:ignore[reportExplicitAny]
+    def default_base_class(self) -> type[BaseTypedDf[Any, Any, Any]]:  # pyright:ignore[reportExplicitAny]
         return TypedLazyPolarsDataFrame
 
     @override

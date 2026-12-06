@@ -1,18 +1,20 @@
 from abc import ABCMeta
 from collections.abc import Sequence
-from typing import Any, Self, cast, override
+from typing import Any, Literal, Self, cast, override
 
 import pandas as pd
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
-from tyframe.typed_df.base_typed_df import BaseTypedDf
+from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinOn
 
 type TypedPandasDataframeInputData = pd.DataFrame | list[BaseDfModel]
+
+PandasJoinType = Literal['inner', 'left', 'right', 'outer']
 
 
 class TypedPandasDataFrame[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
-](BaseTypedDf[ModelType, pd.DataFrame], metaclass=ABCMeta):
+](BaseTypedDf[ModelType, pd.DataFrame, PandasJoinType], metaclass=ABCMeta):
     _df: pd.DataFrame
     model: type[ModelType]
 
@@ -39,6 +41,17 @@ class TypedPandasDataFrame[
     @override
     def _union_df(self, other: pd.DataFrame) -> pd.DataFrame:
         return pd.concat([self._df, other], ignore_index=True)
+
+    @override
+    def _join_df(
+        self,
+        other: pd.DataFrame,
+        on: JoinOn,
+        how: PandasJoinType,
+    ) -> pd.DataFrame:
+        if isinstance(on, dict):
+            return self._df.merge(other, left_on=list(on.keys()), right_on=list(on.values()), how=how)
+        return self._df.merge(other, on=on, how=how)
 
     @override
     def filter(
