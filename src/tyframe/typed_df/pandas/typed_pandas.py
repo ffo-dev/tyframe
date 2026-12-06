@@ -5,14 +5,16 @@ from typing import Any, Literal, Self, cast, override
 import pandas as pd
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
-from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinType
+from tyframe.typed_df.base_typed_df import BaseTypedDf
 
 type TypedPandasDataframeInputData = pd.DataFrame | list[BaseDfModel]
+
+PandasJoinType = Literal['inner', 'left', 'right', 'outer']
 
 
 class TypedPandasDataFrame[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
-](BaseTypedDf[ModelType, pd.DataFrame], metaclass=ABCMeta):
+](BaseTypedDf[ModelType, pd.DataFrame, PandasJoinType], metaclass=ABCMeta):
     _df: pd.DataFrame
     model: type[ModelType]
 
@@ -45,13 +47,9 @@ class TypedPandasDataFrame[
         self,
         other: pd.DataFrame,
         on: str | list[str],
-        how: JoinType,
+        how: PandasJoinType,
     ) -> pd.DataFrame:
-        if how in ('semi', 'anti', 'cross'):
-            msg = f"Join type '{how}' is not supported for pandas DataFrames"
-            raise NotImplementedError(msg)
-        pandas_how: Literal['inner', 'left', 'right', 'outer'] = how  # type: ignore[assignment]
-        return self._df.merge(other, on=on, how=pandas_how)
+        return self._df.merge(other, on=on, how=how)
 
     @override
     def filter(

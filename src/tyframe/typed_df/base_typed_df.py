@@ -1,6 +1,6 @@
 from abc import ABCMeta, abstractmethod
 from collections.abc import Iterable
-from typing import Any, Literal, Protocol, Self, TypeGuard, TypeVar
+from typing import Any, Protocol, Self, TypeGuard, TypeVar
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
 from tyframe.validation.base_validator import BaseValidator
@@ -8,8 +8,6 @@ from tyframe.validation.exceptions.argument_exception import (
     InvalidInputTypesError,
     InvalidSkipValidationError,
 )
-
-JoinType = Literal['inner', 'left', 'right', 'outer', 'semi', 'anti', 'cross']
 
 
 class TypedDfProtocol(Protocol):
@@ -26,12 +24,14 @@ class TypedDfProtocol(Protocol):
 
 
 DataFrameType = TypeVar('DataFrameType')
+JoinHowT = TypeVar('JoinHowT', bound=str, default=str)
 _T = TypeVar('_T', bound=TypedDfProtocol)
 
 
 class BaseTypedDf[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
     DataFrameType,
+    JoinHowT = str,
 ](metaclass=ABCMeta):
     _df: DataFrameType
     validator: BaseValidator[DataFrameType]
@@ -142,16 +142,16 @@ class BaseTypedDf[
         self,
         other: DataFrameType,
         on: str | list[str],
-        how: JoinType,
+        how: JoinHowT,
     ) -> DataFrameType:
         raise NotImplementedError  # pragma: no cover
 
     def join(
         self,
-        other: 'BaseTypedDf[Any, DataFrameType]',  # pyright:ignore[reportExplicitAny]
+        other: 'BaseTypedDf[Any, DataFrameType, JoinHowT]',  # pyright:ignore[reportExplicitAny]
         result_type: type[_T],
         on: str | list[str],
-        how: JoinType = 'inner',
+        how: JoinHowT = 'inner',  # type: ignore[assignment]
     ) -> _T:
         """Join this typed DataFrame with another and return a new typed wrapper.
 
@@ -161,7 +161,7 @@ class BaseTypedDf[
                 cover all columns from both sides (minus the right-side join key for
                 non-cross joins).
             on: Column name(s) to join on.
-            how: Join strategy — 'inner', 'left', 'right', 'outer', 'semi', 'anti', 'cross'.
+            how: Join strategy. Supported values depend on the backend.
 
         Returns:
             A new instance of ``result_type`` wrapping the joined DataFrame.

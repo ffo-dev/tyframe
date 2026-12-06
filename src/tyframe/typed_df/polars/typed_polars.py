@@ -6,15 +6,15 @@ import polars as pl
 from polars._typing import IntoExpr, IntoExprColumn, JoinStrategy
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
-from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinType
-from tyframe.typed_df.polars.common import flip_bool
+from tyframe.typed_df.base_typed_df import BaseTypedDf
+from tyframe.typed_df.polars.common import PolarsJoinType, flip_bool
 
 type TypedPlDataframeInputData = pl.DataFrame | list[BaseDfModel]
 
 
 class TypedPolarsDataFrame[
     ModelType: BaseDfModel[Any],  # pyright:ignore[reportExplicitAny]
-](BaseTypedDf[ModelType, pl.DataFrame], metaclass=ABCMeta):
+](BaseTypedDf[ModelType, pl.DataFrame, PolarsJoinType], metaclass=ABCMeta):
     _df: pl.DataFrame
     model: type[ModelType]
 
@@ -51,9 +51,9 @@ class TypedPolarsDataFrame[
         self,
         other: pl.DataFrame,
         on: str | list[str],
-        how: JoinType,
+        how: PolarsJoinType,
     ) -> pl.DataFrame:
-        polars_how: JoinStrategy = 'full' if how == 'outer' else how  # type: ignore[assignment]
+        polars_how: JoinStrategy = 'full' if how == 'outer' else how
         return self._df.join(other, on=on, how=polars_how)
 
     @override

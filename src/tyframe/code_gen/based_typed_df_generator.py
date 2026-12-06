@@ -531,7 +531,7 @@ class BasedTypedDfGenerator(metaclass=ABCMeta):
         return self.default_typed_df_base_class_import()
 
     @abstractmethod
-    def default_base_class(self) -> type[BaseTypedDf[Any, Any]]:  # pyright:ignore[reportExplicitAny]
+    def default_base_class(self) -> type[BaseTypedDf[Any, Any, Any]]:  # pyright:ignore[reportExplicitAny]
         """Return the built-in base typed DataFrame class for this generator's df type.
 
         Returns:
