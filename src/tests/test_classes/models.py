@@ -34,3 +34,23 @@ class CustomTagModel(BaseDfModel[MyTag]):
     a: Annotated[int, CustomColumnTags('custom')]
     b: Annotated[str, CustomColumnTags('map_key')]
     c: str
+
+
+class Customer(BaseDfModel):
+    id: int
+    name: str
+
+
+class OrderByCustomer(BaseDfModel):
+    """Order model that shares the 'id' join key with Customer."""
+
+    id: int
+    order_id: int
+    amount: float
+
+
+class CustomerOrder(BaseDfModel):
+    id: int
+    name: str
+    order_id: int
+    amount: float

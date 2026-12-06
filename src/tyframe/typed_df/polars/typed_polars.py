@@ -3,10 +3,10 @@ from collections.abc import Iterable
 from typing import Any, Self, override
 
 import polars as pl
-from polars._typing import IntoExpr, IntoExprColumn
+from polars._typing import IntoExpr, IntoExprColumn, JoinStrategy
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
-from tyframe.typed_df.base_typed_df import BaseTypedDf
+from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinType
 from tyframe.typed_df.polars.common import flip_bool
 
 type TypedPlDataframeInputData = pl.DataFrame | list[BaseDfModel]
@@ -45,6 +45,16 @@ class TypedPolarsDataFrame[
             rechunk=False,
             how='vertical',
         )
+
+    @override
+    def _join_df(
+        self,
+        other: pl.DataFrame,
+        on: str | list[str],
+        how: JoinType,
+    ) -> pl.DataFrame:
+        polars_how: JoinStrategy = 'full' if how == 'outer' else how  # type: ignore[assignment]
+        return self._df.join(other, on=on, how=polars_how)
 
     @override
     def filter(

@@ -1,11 +1,11 @@
 from abc import ABCMeta
 from collections.abc import Sequence
-from typing import Any, Self, cast, override
+from typing import Any, Literal, Self, cast, override
 
 import pandas as pd
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
-from tyframe.typed_df.base_typed_df import BaseTypedDf
+from tyframe.typed_df.base_typed_df import BaseTypedDf, JoinType
 
 type TypedPandasDataframeInputData = pd.DataFrame | list[BaseDfModel]
 
@@ -39,6 +39,19 @@ class TypedPandasDataFrame[
     @override
     def _union_df(self, other: pd.DataFrame) -> pd.DataFrame:
         return pd.concat([self._df, other], ignore_index=True)
+
+    @override
+    def _join_df(
+        self,
+        other: pd.DataFrame,
+        on: str | list[str],
+        how: JoinType,
+    ) -> pd.DataFrame:
+        if how in ('semi', 'anti', 'cross'):
+            msg = f"Join type '{how}' is not supported for pandas DataFrames"
+            raise NotImplementedError(msg)
+        pandas_how: Literal['inner', 'left', 'right', 'outer'] = how  # type: ignore[assignment]
+        return self._df.merge(other, on=on, how=pandas_how)
 
     @override
     def filter(

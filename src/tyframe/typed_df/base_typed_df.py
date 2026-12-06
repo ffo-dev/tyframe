@@ -1,6 +1,6 @@
 from abc import ABCMeta, abstractmethod
 from collections.abc import Iterable
-from typing import Any, Protocol, Self, TypeGuard, TypeVar
+from typing import Any, Literal, Protocol, Self, TypeGuard, TypeVar
 
 from tyframe.base_df_model.base_df_model import BaseDfModel
 from tyframe.validation.base_validator import BaseValidator
@@ -8,6 +8,8 @@ from tyframe.validation.exceptions.argument_exception import (
     InvalidInputTypesError,
     InvalidSkipValidationError,
 )
+
+JoinType = Literal['inner', 'left', 'right', 'outer', 'semi', 'anti', 'cross']
 
 
 class TypedDfProtocol(Protocol):
@@ -134,6 +136,38 @@ class BaseTypedDf[
     @abstractmethod
     def _union_df(self, other: DataFrameType) -> DataFrameType:
         raise NotImplementedError  # pragma: no cover
+
+    @abstractmethod
+    def _join_df(
+        self,
+        other: DataFrameType,
+        on: str | list[str],
+        how: JoinType,
+    ) -> DataFrameType:
+        raise NotImplementedError  # pragma: no cover
+
+    def join(
+        self,
+        other: 'BaseTypedDf[Any, DataFrameType]',  # pyright:ignore[reportExplicitAny]
+        result_type: type[_T],
+        on: str | list[str],
+        how: JoinType = 'inner',
+    ) -> _T:
+        """Join this typed DataFrame with another and return a new typed wrapper.
+
+        Args:
+            other: The other typed DataFrame to join with.
+            result_type: The typed wrapper class for the joined result. Its model must
+                cover all columns from both sides (minus the right-side join key for
+                non-cross joins).
+            on: Column name(s) to join on.
+            how: Join strategy — 'inner', 'left', 'right', 'outer', 'semi', 'anti', 'cross'.
+
+        Returns:
+            A new instance of ``result_type`` wrapping the joined DataFrame.
+        """
+        joined = self._join_df(other._df, on, how)  # pyright:ignore[reportPrivateUsage]  # noqa: SLF001
+        return result_type(joined, self.validator)
 
     def first(self) -> ModelType:
         return self.model(**self._head_record())
